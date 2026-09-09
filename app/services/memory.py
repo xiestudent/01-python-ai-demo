@@ -1,19 +1,38 @@
-conversations = {}
+import json
+import os
+
+import redis
+from dotenv import load_dotenv
+
+load_dotenv()
+
+redis_client = redis.Redis(
+    host=os.getenv("REDIS_HOST"),
+    port=int(os.getenv("REDIS_PORT", 6379)),
+    password=os.getenv("REDIS_PASSWORD"),
+    decode_responses=True,
+)
 
 
 def get_messages(conversation_id: str):
-    if conversation_id not in conversations:
-        conversations[conversation_id] = [
-            {
-                "role": "system",
-                "content": "你是一个有帮助的AI助手",
-            }
-        ]
+    key = f"conversation:{conversation_id}"
 
-    return conversations[conversation_id]
+    data = redis_client.get(key)
+
+    if data:
+        return json.loads(data)
+
+    return [
+        {
+            "role": "system",
+            "content": "你是一个有帮助的AI助手",
+        }
+    ]
 
 
 def add_message(conversation_id: str, role: str, content: str):
+    key = f"conversation:{conversation_id}"
+
     messages = get_messages(conversation_id)
 
     messages.append(
@@ -21,4 +40,9 @@ def add_message(conversation_id: str, role: str, content: str):
             "role": role,
             "content": content,
         }
+    )
+
+    redis_client.set(
+        key,
+        json.dumps(messages, ensure_ascii=False),
     )
