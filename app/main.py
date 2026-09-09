@@ -13,6 +13,12 @@ def index():
 @app.post("/chat")
 def chat(request: ChatRequest):
 
-    answer = ask_deepseek(request.question)
+    answer = ask_deepseek(
+        request.conversation_id,
+        request.question,
+    )
 
-    return {"answer": answer}
+    return {
+        "conversation_id": request.conversation_id,
+        "answer": answer,
+    }
