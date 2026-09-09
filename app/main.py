@@ -1,13 +1,14 @@
 from fastapi import FastAPI
 from app.models.request import ChatRequest
 from app.services.ai import ask_deepseek
+from fastapi.responses import FileResponse
 
 app = FastAPI()
 
 
 @app.get("/")
 def index():
-    return {"message": "AI Service running"}
+    return FileResponse("app/static/chat.html")
 
 
 @app.post("/chat")

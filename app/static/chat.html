@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Chat</title>
+</head>
+
+<body>
+
+<h2>AI 助手</h2>
+
+<div id="messages"></div>
+
+<input id="question" placeholder="请输入问题">
+<button onclick="sendMessage()">发送</button>
+
+<script>
+
+const conversationId = "001";
+
+async function sendMessage() {
+
+    const input = document.getElementById("question");
+    const question = input.value;
+
+    const response = await fetch("/chat", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            conversation_id: conversationId,
+            question: question
+        })
+    });
+
+    const data = await response.json();
+
+    const messages = document.getElementById("messages");
+
+    messages.innerHTML += `
+        <p><b>我：</b>${question}</p>
+        <p><b>AI：</b>${data.answer}</p>
+    `;
+
+    input.value = "";
+}
+
+</script>
+
+</body>
+</html>
