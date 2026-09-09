@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
+from .memory import add_message, get_messages
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
@@ -16,18 +17,14 @@ def ask_deepseek(question: str) -> str:
         base_url="http://ai-token.anlanyun.com/v1",
     )
 
+    add_message("user", question)
+
     response = client.chat.completions.create(
-        model="deepseek-v4-flash",
-        messages=[
-            {
-                "role": "system",
-                "content": "你是一个有帮助的助手。",
-            },
-            {
-                "role": "user",
-                "content": question,
-            },
-        ],
+        model="deepseek-v4-flash", messages=get_messages()
     )
 
-    return response.choices[0].message.content
+    answer = response.choices[0].message.content
+
+    add_message("assistant", answer)
+
+    return answer
