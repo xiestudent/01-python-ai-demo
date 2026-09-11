@@ -4,6 +4,7 @@ from app.services.ai import ask_deepseek
 from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
 from app.services.ai import stream_deepseek
+from app.services.memory import get_history
 
 app = FastAPI()
 
@@ -26,6 +27,7 @@ def chat(request: ChatRequest):
         "answer": answer,
     }
 
+
 @app.post("/chat/stream")
 def chat_stream(request: ChatRequest):
 
@@ -36,3 +38,11 @@ def chat_stream(request: ChatRequest):
         ),
         media_type="text/plain",
     )
+
+
+@app.get("/conversations/{conversation_id}/messages")
+def conversation_messages(conversation_id: str):
+    return {
+        "conversation_id": conversation_id,
+        "messages": get_history(conversation_id),
+    }

@@ -46,3 +46,9 @@ def add_message(conversation_id: str, role: str, content: str):
         key,
         json.dumps(messages, ensure_ascii=False),
     )
+
+
+def get_history(conversation_id: str):
+    messages = get_messages(conversation_id)
+
+    return [message for message in messages if message["role"] != "system"]

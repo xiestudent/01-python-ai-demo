@@ -20,20 +20,6 @@
     <button onclick="sendMessage()">发送</button>
 
     <script>
-
-
-        function newConversation() {
-            conversationId = crypto.randomUUID();
-
-            localStorage.setItem(
-                "conversation_id",
-                conversationId
-            );
-
-            document.getElementById("messages").innerHTML = "";
-        }
-
-
         function getConversationId() {
             let id = localStorage.getItem("conversation_id");
 
@@ -47,20 +33,86 @@
 
         let conversationId = getConversationId();
 
-        async function sendMessage() {
 
-            const input = document.getElementById("question");
-            const question = input.value;
+        // 新建对话
+        function newConversation() {
+            conversationId = crypto.randomUUID();
 
+            localStorage.setItem(
+                "conversation_id",
+                conversationId
+            );
+
+            document.getElementById("messages").innerHTML = "";
+        }
+
+
+        // 统一渲染一条消息
+        function renderMessage(role, content) {
             const messages = document.getElementById("messages");
 
-            messages.innerHTML += `
-        <p><b>我：</b>${question}</p>
-    `;
+            const container = document.createElement("div");
 
-            const aiMessage = document.createElement("p");
-            aiMessage.innerHTML = "<b>AI：</b>";
-            messages.appendChild(aiMessage);
+            const title = document.createElement("b");
+            title.textContent = role === "user" ? "我：" : "AI：";
+
+            const body = document.createElement("div");
+
+            if (role === "assistant") {
+                body.innerHTML = DOMPurify.sanitize(
+                    marked.parse(content)
+                );
+            } else {
+                body.textContent = content;
+            }
+
+            container.appendChild(title);
+            container.appendChild(body);
+
+            messages.appendChild(container);
+
+            return body;
+        }
+
+
+        // 页面刷新后，从后端加载当前 conversation_id 的历史
+        async function loadHistory() {
+            const response = await fetch(
+                `/conversations/${conversationId}/messages`
+            );
+
+            if (!response.ok) {
+                console.error("加载历史聊天失败");
+                return;
+            }
+
+            const data = await response.json();
+
+            const messages = document.getElementById("messages");
+            messages.innerHTML = "";
+
+            for (const message of data.messages) {
+                renderMessage(
+                    message.role,
+                    message.content
+                );
+            }
+        }
+
+
+        // 发送消息
+        async function sendMessage() {
+            const input = document.getElementById("question");
+            const question = input.value.trim();
+
+            if (!question) {
+                return;
+            }
+
+            renderMessage("user", question);
+
+            // 先创建一个空的 AI 消息区域
+            const aiBody = renderMessage("assistant", "");
 
             input.value = "";
 
@@ -75,11 +127,17 @@
                 })
             });
 
+            if (!response.ok) {
+                aiBody.textContent = "请求失败";
+                return;
+            }
+
             const reader = response.body.getReader();
             const decoder = new TextDecoder("utf-8");
 
-            while (true) {
+            let fullText = "";
 
+            while (true) {
                 const { value, done } = await reader.read();
 
                 if (done) {
@@ -90,26 +148,19 @@
                     stream: true
                 });
 
-                let fullText = "";
+                fullText += text;
 
-                while (true) {
-                    const { value, done } = await reader.read();
-
-                    if (done) {
-                        break;
-                    }
-
-                    const text = decoder.decode(value, { stream: true });
-
-                    fullText += text;
-
-                    aiMessage.innerHTML = DOMPurify.sanitize(
-                        marked.parse(fullText)
-                    );
-                }
+                aiBody.innerHTML = DOMPurify.sanitize(
+                    marked.parse(fullText)
+                );
             }
         }
 
+
+        // 页面打开/刷新完成后自动加载历史
+        window.addEventListener("DOMContentLoaded", () => {
+            loadHistory();
+        });
     </script>
 
 </body>
