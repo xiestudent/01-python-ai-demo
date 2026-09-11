@@ -14,7 +14,7 @@
 <input id="question" placeholder="请输入问题">
 <button onclick="sendMessage()">发送</button>
 
-<script>
+<script>    
 
 const conversationId = "001";
 
@@ -23,27 +23,46 @@ async function sendMessage() {
     const input = document.getElementById("question");
     const question = input.value;
 
-    const response = await fetch("/chat", {
+    const messages = document.getElementById("messages");
+
+    messages.innerHTML += `
+        <p><b>我：</b>${question}</p>
+    `;
+
+    const aiMessage = document.createElement("p");
+    aiMessage.innerHTML = "<b>AI：</b>";
+    messages.appendChild(aiMessage);
+
+    input.value = "";
+
+    const response = await fetch("/chat/stream", {
         method: "POST",
         headers: {
             "Content-Type": "application/json"
         },
         body: JSON.stringify({
-            conversation_id: conversationId,
+            conversation_id: "001",
             question: question
         })
     });
 
-    const data = await response.json();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
 
-    const messages = document.getElementById("messages");
+    while (true) {
 
-    messages.innerHTML += `
-        <p><b>我：</b>${question}</p>
-        <p><b>AI：</b>${data.answer}</p>
-    `;
+        const { value, done } = await reader.read();
 
-    input.value = "";
+        if (done) {
+            break;
+        }
+
+        const text = decoder.decode(value, {
+            stream: true
+        });
+
+        aiMessage.append(text);
+    }
 }
 
 </script>
