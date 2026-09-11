@@ -1,5 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+
 <head>
     <meta charset="UTF-8">
     <title>AI Chat</title>
@@ -7,65 +10,108 @@
 
 <body>
 
-<h2>AI 助手</h2>
+    <h2>AI 助手</h2>
 
-<div id="messages"></div>
+    <div id="messages"></div>
 
-<input id="question" placeholder="请输入问题">
-<button onclick="sendMessage()">发送</button>
+    <button onclick="newConversation()">新建对话</button>
 
-<script>    
+    <input id="question" placeholder="请输入问题">
+    <button onclick="sendMessage()">发送</button>
 
-const conversationId = "001";
+    <script>
 
-async function sendMessage() {
 
-    const input = document.getElementById("question");
-    const question = input.value;
+        function newConversation() {
+            conversationId = crypto.randomUUID();
 
-    const messages = document.getElementById("messages");
+            localStorage.setItem(
+                "conversation_id",
+                conversationId
+            );
 
-    messages.innerHTML += `
+            document.getElementById("messages").innerHTML = "";
+        }
+
+
+        function getConversationId() {
+            let id = localStorage.getItem("conversation_id");
+
+            if (!id) {
+                id = crypto.randomUUID();
+                localStorage.setItem("conversation_id", id);
+            }
+
+            return id;
+        }
+
+        let conversationId = getConversationId();
+
+        async function sendMessage() {
+
+            const input = document.getElementById("question");
+            const question = input.value;
+
+            const messages = document.getElementById("messages");
+
+            messages.innerHTML += `
         <p><b>我：</b>${question}</p>
     `;
 
-    const aiMessage = document.createElement("p");
-    aiMessage.innerHTML = "<b>AI：</b>";
-    messages.appendChild(aiMessage);
+            const aiMessage = document.createElement("p");
+            aiMessage.innerHTML = "<b>AI：</b>";
+            messages.appendChild(aiMessage);
 
-    input.value = "";
+            input.value = "";
 
-    const response = await fetch("/chat/stream", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            conversation_id: "001",
-            question: question
-        })
-    });
+            const response = await fetch("/chat/stream", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    conversation_id: conversationId,
+                    question: question
+                })
+            });
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder("utf-8");
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder("utf-8");
 
-    while (true) {
+            while (true) {
 
-        const { value, done } = await reader.read();
+                const { value, done } = await reader.read();
 
-        if (done) {
-            break;
+                if (done) {
+                    break;
+                }
+
+                const text = decoder.decode(value, {
+                    stream: true
+                });
+
+                let fullText = "";
+
+                while (true) {
+                    const { value, done } = await reader.read();
+
+                    if (done) {
+                        break;
+                    }
+
+                    const text = decoder.decode(value, { stream: true });
+
+                    fullText += text;
+
+                    aiMessage.innerHTML = DOMPurify.sanitize(
+                        marked.parse(fullText)
+                    );
+                }
+            }
         }
 
-        const text = decoder.decode(value, {
-            stream: true
-        });
-
-        aiMessage.append(text);
-    }
-}
-
-</script>
+    </script>
 
 </body>
+
 </html>
