@@ -22,7 +22,7 @@ def ask_deepseek(conversation_id: str, question: str) -> str:
 
     response = client.chat.completions.create(
         model="deepseek-v4-flash",
-        messages=get_messages(conversation_id),
+        messages=build_context(conversation_id),
     )
 
     answer = response.choices[0].message.content
