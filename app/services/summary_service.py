@@ -14,20 +14,29 @@ from app.services.memory import (
 load_dotenv()
 
 
-KEEP_RECENT_MESSAGES = 5
+KEEP_RECENT_TURNS = 2
 
 
 def summarize_if_needed(conversation_id: str):
     messages = get_messages(conversation_id)
 
-    # 没超过5条，不需要摘要
-    if len(messages) <= KEEP_RECENT_MESSAGES:
+    # 当前调用模型前，最后一条通常是当前 user 问题
+    completed_count = len(messages)
+
+    if messages and messages[-1]["role"] == "user":
+        completed_count -= 1
+
+    # 最近2轮完整问答 = 4条消息
+    keep_count = KEEP_RECENT_TURNS * 2
+
+    # 已完成的历史不足，不摘要
+    if completed_count <= keep_count:
         return
 
     summarized_count = get_summarized_count(conversation_id)
 
-    # 除最近5条以外，都应该进入摘要
-    target_count = len(messages) - KEEP_RECENT_MESSAGES
+    # 只摘要完整的一问一答
+    target_count = completed_count - keep_count
 
     # 这些消息已经摘要过
     if target_count <= summarized_count:
