@@ -1,11 +1,57 @@
-"""向量存储：保存文本与向量，并按相似度检索（待实现）。"""
+import numpy as np
+
+# 暂时存在 Python 内存里
+_vector_store = []
 
 
-def add_vectors(chunks: list[str], vectors: list[list[float]]) -> None:
-    """保存一一对应的文本块和向量；后续选择存储方案。"""
-    raise NotImplementedError("待实现向量保存")
+def add_vectors(
+    chunks: list[str],
+    vectors: list[list[float]],
+) -> None:
+    """保存文本块和对应向量。"""
+
+    if len(chunks) != len(vectors):
+        raise ValueError("chunks 和 vectors 数量必须一致")
+
+    for chunk, vector in zip(chunks, vectors):
+        _vector_store.append(
+            {
+                "content": chunk,
+                "vector": vector,
+            }
+        )
 
 
-def search_vectors(query_vector: list[float], top_k: int = 3) -> list[str]:
-    """按相似度从高到低返回最相关的文本块。"""
-    raise NotImplementedError("待实现向量检索")
+def search_vectors(
+    query_vector: list[float],
+    top_k: int = 3,
+) -> list[dict]:
+    """按照余弦相似度查找最相关文本。"""
+
+    results = []
+
+    for item in _vector_store:
+
+        similarity = np.dot(
+            query_vector,
+            item["vector"],
+        )
+
+        results.append(
+            {
+                "content": item["content"],
+                "similarity": float(similarity),
+            }
+        )
+
+    results.sort(
+        key=lambda x: x["similarity"],
+        reverse=True,
+    )
+
+    return results[:top_k]
+
+
+def clear_vectors():
+    """清空测试数据。"""
+    _vector_store.clear()
