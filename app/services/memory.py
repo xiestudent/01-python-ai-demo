@@ -19,15 +19,10 @@ def get_messages(conversation_id: str):
 
     data = redis_client.get(key)
 
-    if data:
-        return json.loads(data)
+    if not data:
+        return []
 
-    return [
-        {
-            "role": "system",
-            "content": "你是一个有帮助的AI助手",
-        }
-    ]
+    return json.loads(data)
 
 
 def add_message(conversation_id: str, role: str, content: str):
@@ -48,7 +43,31 @@ def add_message(conversation_id: str, role: str, content: str):
     )
 
 
-def get_history(conversation_id: str):
-    messages = get_messages(conversation_id)
+def get_summary(conversation_id: str):
+    key = f"conversation:{conversation_id}:summary"
 
-    return [message for message in messages if message["role"] != "system"]
+    return redis_client.get(key) or ""
+
+
+def save_summary(conversation_id: str, summary: str):
+    key = f"conversation:{conversation_id}:summary"
+
+    redis_client.set(key, summary)
+
+
+def get_summarized_count(conversation_id: str):
+    key = f"conversation:{conversation_id}:summarized_count"
+
+    value = redis_client.get(key)
+
+    return int(value) if value else 0
+
+
+def save_summarized_count(conversation_id: str, count: int):
+    key = f"conversation:{conversation_id}:summarized_count"
+
+    redis_client.set(key, count)
+
+
+def get_history(conversation_id: str):
+    return get_messages(conversation_id)

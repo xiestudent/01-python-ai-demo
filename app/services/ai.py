@@ -3,9 +3,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI
-from .memory import add_message, get_messages
+from app.services.context_service import build_context
+from app.services.memory import add_message
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv()
 
 
 def ask_deepseek(conversation_id: str, question: str) -> str:
@@ -30,19 +31,22 @@ def ask_deepseek(conversation_id: str, question: str) -> str:
 
     return answer
 
+
 def stream_deepseek(conversation_id: str, question: str):
-    api_key = os.getenv("DEEPSEEK_API_KEY")
 
     client = OpenAI(
-        api_key=api_key,
+        api_key=os.getenv("DEEPSEEK_API_KEY"),
         base_url="http://ai-token.anlanyun.com/v1",
     )
 
     add_message(conversation_id, "user", question)
 
+    # 构造真正发送给模型的上下文
+    context = build_context(conversation_id)
+
     stream = client.chat.completions.create(
         model="deepseek-v4-flash",
-        messages=get_messages(conversation_id),
+        messages=context,
         stream=True,
     )
 
@@ -58,4 +62,4 @@ def stream_deepseek(conversation_id: str, question: str):
             full_answer += content
             yield content
 
-    add_message(conversation_id, "assistant", full_answer)    
+    add_message(conversation_id, "assistant", full_answer)
