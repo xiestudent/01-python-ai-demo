@@ -23,11 +23,12 @@ add_vectors(
 )
 
 
-question = "这个项目为什么使用 Redis？"
+question = "Spring Boot 如何配置 MySQL？"
 
 context = build_rag_context(
     question,
     top_k=2,
+    min_similarity=0.6,
 )
 
 print(context)

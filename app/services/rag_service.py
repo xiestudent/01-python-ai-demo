@@ -5,6 +5,7 @@ from app.services.faiss_vector_store import search_vectors
 def retrieve_relevant_chunks(
     question: str,
     top_k: int = 3,
+    min_similarity: float = 0.6,
 ) -> list[dict]:
     """根据用户问题检索最相关的 Chunk。"""
 
@@ -15,18 +16,24 @@ def retrieve_relevant_chunks(
         top_k=top_k,
     )
 
-    return results
+    filtered_results = [
+        result for result in results if result["similarity"] >= min_similarity
+    ]
+
+    return filtered_results
 
 
 def build_rag_context(
     question: str,
     top_k: int = 3,
+    min_similarity: float = 0.6,
 ) -> str | None:
     """把检索结果整理成适合发送给 LLM 的知识库上下文。"""
 
     results = retrieve_relevant_chunks(
         question,
         top_k=top_k,
+        min_similarity=min_similarity,
     )
 
     if not results:
