@@ -10,6 +10,31 @@ from app.services.rag_service import build_rag_context
 load_dotenv()
 
 
+def build_ai_context(
+    conversation_id: str,
+    question: str,
+):
+    # 原有聊天上下文
+    context = build_context(conversation_id)
+
+    # RAG 检索上下文
+    rag_context = build_rag_context(
+        question,
+        top_k=3,
+    )
+
+    if rag_context:
+        context.insert(
+            1,
+            {
+                "role": "system",
+                "content": rag_context,
+            },
+        )
+
+    return context
+
+
 def ask_deepseek(conversation_id: str, question: str) -> str:
 
     api_key = os.getenv("DEEPSEEK_API_KEY")
@@ -21,24 +46,10 @@ def ask_deepseek(conversation_id: str, question: str) -> str:
 
     add_message(conversation_id, "user", question)
 
-    # 原来的聊天上下文
-    context = build_context(conversation_id)
-
-    # 新增：根据当前问题做知识库检索
-    rag_context = build_rag_context(
+    context = build_ai_context(
+        conversation_id,
         question,
-        top_k=3,
     )
-
-    # 如果检索到了知识，就作为额外 system message 加进去
-    if rag_context:
-        context.insert(
-            1,
-            {
-                "role": "system",
-                "content": rag_context,
-            },
-        )
 
     response = client.chat.completions.create(
         model="deepseek-v4-flash",
@@ -61,8 +72,10 @@ def stream_deepseek(conversation_id: str, question: str):
 
     add_message(conversation_id, "user", question)
 
-    # 构造真正发送给模型的上下文
-    context = build_context(conversation_id)
+    context = build_ai_context(
+        conversation_id,
+        question,
+    )
 
     stream = client.chat.completions.create(
         model="deepseek-v4-flash",

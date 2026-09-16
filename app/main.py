@@ -5,8 +5,27 @@ from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
 from app.services.ai import stream_deepseek
 from app.services.memory import get_history
+from contextlib import asynccontextmanager
+from app.services.knowledge_service import init_demo_knowledge
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    print("正在初始化知识库...")
+
+    init_demo_knowledge()
+
+    print("知识库初始化完成")
+
+    yield
+
+    print("应用正在关闭")
+
+
+app = FastAPI(
+    lifespan=lifespan,
+)
 
 
 @app.get("/")
