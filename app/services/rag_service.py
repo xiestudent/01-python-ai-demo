@@ -1,6 +1,51 @@
-"""RAG 编排：问题向量化 → 检索相关文本 → 构造 Prompt（待实现）。"""
+from app.services.embedding_service import embed_query
+from app.services.faiss_vector_store import search_vectors
 
 
-def build_rag_prompt(question: str, top_k: int = 3) -> str:
-    """组合问题与检索结果生成提示词，模型回答由 AI 服务负责。"""
-    raise NotImplementedError("待接入问题向量化、向量检索和 Prompt 构造")
+def retrieve_relevant_chunks(
+    question: str,
+    top_k: int = 3,
+) -> list[dict]:
+    """根据用户问题检索最相关的 Chunk。"""
+
+    query_vector = embed_query(question)
+
+    results = search_vectors(
+        query_vector,
+        top_k=top_k,
+    )
+
+    return results
+
+
+def build_rag_context(
+    question: str,
+    top_k: int = 3,
+) -> str | None:
+    """把检索结果整理成适合发送给 LLM 的知识库上下文。"""
+
+    results = retrieve_relevant_chunks(
+        question,
+        top_k=top_k,
+    )
+
+    if not results:
+        return None
+
+    context_parts = []
+
+    for i, result in enumerate(results, start=1):
+        context_parts.append(f"""[资料 {i}]
+相似度：{result["similarity"]:.4f}
+内容：
+{result["content"]}""")
+
+    context = "\n\n".join(context_parts)
+
+    return f"""以下是从知识库中检索到的相关资料：
+
+{context}
+
+请优先根据这些资料回答用户问题。
+如果资料不足以回答，请明确说明资料不足，不要编造知识库中不存在的信息。
+"""

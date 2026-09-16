@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from app.services.context_service import build_context
 from app.services.memory import add_message
+from app.services.rag_service import build_rag_context
 
 load_dotenv()
 
@@ -20,9 +21,28 @@ def ask_deepseek(conversation_id: str, question: str) -> str:
 
     add_message(conversation_id, "user", question)
 
+    # 原来的聊天上下文
+    context = build_context(conversation_id)
+
+    # 新增：根据当前问题做知识库检索
+    rag_context = build_rag_context(
+        question,
+        top_k=3,
+    )
+
+    # 如果检索到了知识，就作为额外 system message 加进去
+    if rag_context:
+        context.insert(
+            1,
+            {
+                "role": "system",
+                "content": rag_context,
+            },
+        )
+
     response = client.chat.completions.create(
         model="deepseek-v4-flash",
-        messages=build_context(conversation_id),
+        messages=context,
     )
 
     answer = response.choices[0].message.content
