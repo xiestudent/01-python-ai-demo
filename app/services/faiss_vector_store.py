@@ -59,10 +59,12 @@ def search_vectors(
         dtype="float32",
     )
 
+    actual_top_k = min(top_k, _index.ntotal)
+
     # FAISS 搜索
     scores, indices = _index.search(
         query_np,
-        top_k,
+        actual_top_k,
     )
 
     results = []
