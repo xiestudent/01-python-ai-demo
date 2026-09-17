@@ -23,12 +23,12 @@ add_vectors(
 )
 
 
-question = "Spring Boot 如何配置 MySQL？"
+question = "Spring Boot 如何配置 MySQL 数据源？"
 
 context = build_rag_context(
     question,
-    top_k=2,
-    min_similarity=0.6,
+    retrieve_top_k=4,
+    final_top_k=3,
 )
 
 print(context)

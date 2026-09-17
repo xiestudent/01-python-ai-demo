@@ -1,39 +1,58 @@
 from app.services.embedding_service import embed_query
 from app.services.faiss_vector_store import search_vectors
+from app.services.reranker_service import rerank
 
 
 def retrieve_relevant_chunks(
     question: str,
-    top_k: int = 3,
-    min_similarity: float = 0.6,
+    retrieve_top_k: int = 10,
+    final_top_k: int = 3,
+    min_rerank_score: float = 0.1,
 ) -> list[dict]:
-    """根据用户问题检索最相关的 Chunk。"""
+    """FAISS 粗召回 + Reranker 精排。"""
 
+    # 1. 用户问题向量化
     query_vector = embed_query(question)
 
-    results = search_vectors(
+    # 2. FAISS 粗召回
+    candidates = search_vectors(
         query_vector,
-        top_k=top_k,
+        top_k=retrieve_top_k,
     )
 
+    if not candidates:
+        return []
+
+    # 3. Reranker 精排
+    reranked_results = rerank(
+        question,
+        candidates,
+        top_k=retrieve_top_k,
+    )
+
+    # 4. 过滤明显不相关结果
     filtered_results = [
-        result for result in results if result["similarity"] >= min_similarity
+        result
+        for result in reranked_results
+        if result["rerank_score"] >= min_rerank_score
     ]
 
-    return filtered_results
+    # 5. 最终只给 LLM 少量高质量资料
+    return filtered_results[:final_top_k]
 
 
 def build_rag_context(
     question: str,
-    top_k: int = 3,
-    min_similarity: float = 0.6,
+    retrieve_top_k: int = 10,
+    final_top_k: int = 3,
+    min_rerank_score: float = 0.1,
 ) -> str | None:
-    """把检索结果整理成适合发送给 LLM 的知识库上下文。"""
 
     results = retrieve_relevant_chunks(
         question,
-        top_k=top_k,
-        min_similarity=min_similarity,
+        retrieve_top_k=retrieve_top_k,
+        final_top_k=final_top_k,
+        min_rerank_score=min_rerank_score,
     )
 
     if not results:
@@ -43,7 +62,8 @@ def build_rag_context(
 
     for i, result in enumerate(results, start=1):
         context_parts.append(f"""[资料 {i}]
-相似度：{result["similarity"]:.4f}
+Embedding 相似度：{result["similarity"]:.4f}
+Rerank Score：{result["rerank_score"]:.4f}
 内容：
 {result["content"]}""")
 

@@ -20,7 +20,8 @@ def build_ai_context(
     # RAG 检索上下文
     rag_context = build_rag_context(
         question,
-        top_k=3,
+        retrieve_top_k=10,
+        final_top_k=3,
     )
 
     if rag_context:
