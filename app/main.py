@@ -6,25 +6,26 @@ from fastapi.responses import StreamingResponse
 from app.services.ai import stream_deepseek
 from app.services.memory import get_history
 from contextlib import asynccontextmanager
-from app.services.knowledge_service import init_demo_knowledge
+from fastapi import UploadFile, File, HTTPException
+from app.services.document_service import extract_txt
+from app.services.knowledge_service import index_text
 
+# @asynccontextmanager
+# async def lifespan(app: FastAPI):
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+#     print("正在初始化知识库...")
 
-    print("正在初始化知识库...")
+#     init_demo_knowledge()
 
-    init_demo_knowledge()
+#     print("知识库初始化完成")
 
-    print("知识库初始化完成")
+#     yield
 
-    yield
-
-    print("应用正在关闭")
+#     print("应用正在关闭")
 
 
 app = FastAPI(
-    lifespan=lifespan,
+    # lifespan=lifespan,
 )
 
 
@@ -64,4 +65,37 @@ def conversation_messages(conversation_id: str):
     return {
         "conversation_id": conversation_id,
         "messages": get_history(conversation_id),
+    }
+
+
+@app.post("/knowledge/upload")
+async def upload_knowledge(
+    file: UploadFile = File(...),
+):
+
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="文件名不能为空",
+        )
+
+    if not file.filename.lower().endswith(".txt"):
+        raise HTTPException(
+            status_code=400,
+            detail="当前只支持 TXT 文件",
+        )
+
+    content = await file.read()
+
+    text = extract_txt(content)
+
+    chunk_count = index_text(
+        text=text,
+        source=file.filename,
+    )
+
+    return {
+        "filename": file.filename,
+        "content_type": file.content_type,
+        "chunk_count": chunk_count,
     }
