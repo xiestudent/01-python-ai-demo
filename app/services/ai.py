@@ -20,7 +20,7 @@ def build_ai_context(
     # RAG 检索上下文
     rag_context = build_rag_context(
         question,
-        retrieve_top_k=10,
+        retrieve_top_k=4,
         final_top_k=3,
     )
 
@@ -33,10 +33,14 @@ def build_ai_context(
             },
         )
 
-    return context
+    return context, rag_context
 
 
-def ask_deepseek(conversation_id: str, question: str) -> str:
+def ask_deepseek(
+    conversation_id: str,
+    question: str,
+    strict_rag: bool = False,
+) -> str:
 
     api_key = os.getenv("DEEPSEEK_API_KEY")
 
@@ -47,10 +51,22 @@ def ask_deepseek(conversation_id: str, question: str) -> str:
 
     add_message(conversation_id, "user", question)
 
-    context = build_ai_context(
+    context, rag_context = build_ai_context(
         conversation_id,
         question,
     )
+
+    if strict_rag and not rag_context:
+
+        answer = "当前知识库中没有足够资料回答该问题。"
+
+        add_message(
+            conversation_id,
+            "assistant",
+            answer,
+        )
+
+        return answer
 
     response = client.chat.completions.create(
         model="deepseek-v4-flash",
@@ -64,7 +80,11 @@ def ask_deepseek(conversation_id: str, question: str) -> str:
     return answer
 
 
-def stream_deepseek(conversation_id: str, question: str):
+def stream_deepseek(
+    conversation_id: str,
+    question: str,
+    strict_rag: bool = False,
+):
 
     client = OpenAI(
         api_key=os.getenv("DEEPSEEK_API_KEY"),
@@ -73,10 +93,24 @@ def stream_deepseek(conversation_id: str, question: str):
 
     add_message(conversation_id, "user", question)
 
-    context = build_ai_context(
+    context, rag_context = build_ai_context(
         conversation_id,
         question,
     )
+
+    if strict_rag and not rag_context:
+
+        answer = "当前知识库中没有足够资料回答该问题。"
+
+        add_message(
+            conversation_id,
+            "assistant",
+            answer,
+        )
+
+        yield answer
+
+        return
 
     stream = client.chat.completions.create(
         model="deepseek-v4-flash",
