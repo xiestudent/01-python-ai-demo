@@ -6,19 +6,19 @@ _index = None
 
 # FAISS 本身只负责向量检索
 # 文本内容我们暂时自己保存
-_chunks: list[str] = []
+_documents: list[dict] = []
 
 
 def add_vectors(
-    chunks: list[str],
+    documents: list[dict],
     vectors: list[list[float]],
 ) -> None:
     """保存 Chunk 和对应向量到 FAISS。"""
 
     global _index
 
-    if len(chunks) != len(vectors):
-        raise ValueError("chunks 和 vectors 数量必须一致")
+    if len(documents) != len(vectors):
+        raise ValueError("documents 和 vectors 数量必须一致")
 
     if not vectors:
         return
@@ -40,7 +40,7 @@ def add_vectors(
     _index.add(vectors_np)
 
     # 保存对应文本
-    _chunks.extend(chunks)
+    _documents.extend(documents)
 
 
 def search_vectors(
@@ -75,9 +75,12 @@ def search_vectors(
         if index == -1:
             continue
 
+        document = _documents[index]
+
         results.append(
             {
-                "content": _chunks[index],
+                "content": document["content"],
+                "metadata": document.get("metadata", {}),
                 "similarity": float(score),
             }
         )
@@ -91,4 +94,4 @@ def clear_vectors() -> None:
     global _index
 
     _index = None
-    _chunks.clear()
+    _documents.clear()

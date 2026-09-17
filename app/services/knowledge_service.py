@@ -1,24 +1,42 @@
+from app.services.chunk_service import ChunkService
 from app.services.embedding_service import embed_texts
-from app.services.faiss_vector_store import (
-    add_vectors,
-    clear_vectors,
-)
+from app.services.faiss_vector_store import add_vectors
+
+chunk_service = ChunkService()
 
 
-def init_demo_knowledge() -> None:
+def index_text(
+    text: str,
+    source: str,
+) -> int:
+    """把一段完整文本切分、向量化并写入 FAISS。"""
 
-    chunks = [
-        "Redis 用于保存聊天历史，使用户刷新页面后仍然可以恢复之前的聊天记录。",
-        "FastAPI 是一个 Python Web 框架，可以用来构建 REST API。",
-        "FAISS 是一个向量检索库，可以用于相似度搜索。",
-        "conversation_id 用来区分不同用户或者不同聊天会话。",
-    ]
+    chunks = chunk_service.split_text(text)
 
-    clear_vectors()
+    if not chunks:
+        return 0
 
-    vectors = embed_texts(chunks)
+    contents = [chunk["content"] for chunk in chunks]
+
+    vectors = embed_texts(contents)
+
+    documents = []
+
+    for chunk in chunks:
+        documents.append(
+            {
+                "content": chunk["content"],
+                "metadata": {
+                    "source": source,
+                    "chunk_id": chunk["chunk_id"],
+                    "token_count": chunk["token_count"],
+                },
+            }
+        )
 
     add_vectors(
-        chunks,
+        documents,
         vectors,
     )
+
+    return len(documents)
