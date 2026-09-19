@@ -61,7 +61,19 @@ def build_rag_context(
     context_parts = []
 
     for i, result in enumerate(results, start=1):
+
+        metadata = result.get("metadata", {})
+
+        source = metadata.get("source", "未知来源")
+        page = metadata.get("page")
+
+        source_text = f"来源：{source}"
+
+        if page is not None:
+            source_text += f"，第 {page} 页"
+
         context_parts.append(f"""[资料 {i}]
+{source_text}
 Embedding 相似度：{result["similarity"]:.4f}
 Rerank Score：{result["rerank_score"]:.4f}
 内容：

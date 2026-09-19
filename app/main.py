@@ -7,8 +7,9 @@ from app.services.ai import stream_deepseek
 from app.services.memory import get_history
 from contextlib import asynccontextmanager
 from fastapi import UploadFile, File, HTTPException
-from app.services.document_service import extract_txt
-from app.services.knowledge_service import index_text
+from app.services.document_service import extract_txt, extract_pdf_pages
+from app.services.knowledge_service import index_text, index_pages
+from pathlib import Path
 
 # @asynccontextmanager
 # async def lifespan(app: FastAPI):
@@ -79,20 +80,38 @@ async def upload_knowledge(
             detail="文件名不能为空",
         )
 
-    if not file.filename.lower().endswith(".txt"):
+    suffix = Path(file.filename).suffix.lower()
+
+    if suffix not in {".txt", ".pdf"}:
         raise HTTPException(
             status_code=400,
-            detail="当前只支持 TXT 文件",
+            detail="当前仅支持 TXT 和 PDF 文件",
         )
 
     content = await file.read()
 
-    text = extract_txt(content)
+    try:
+        if suffix == ".txt":
+            text = extract_txt(content)
 
-    chunk_count = index_text(
-        text=text,
-        source=file.filename,
-    )
+            chunk_count = index_text(
+                text=text,
+                source=file.filename,
+            )
+
+        elif suffix == ".pdf":
+            pages = extract_pdf_pages(content)
+
+            chunk_count = index_pages(
+                pages=pages,
+                source=file.filename,
+            )
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e),
+        )
 
     return {
         "filename": file.filename,

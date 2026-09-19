@@ -40,3 +40,43 @@ def index_text(
     )
 
     return len(documents)
+
+
+def index_pages(
+    pages: list[dict],
+    source: str,
+) -> int:
+    documents = []
+
+    for page in pages:
+        page_number = page["page"]
+        text = page["text"]
+
+        chunks = chunk_service.split_text(text)
+
+        for chunk in chunks:
+            documents.append(
+                {
+                    "content": chunk["content"],
+                    "metadata": {
+                        "source": source,
+                        "page": page_number,
+                        "chunk_id": chunk["chunk_id"],
+                        "token_count": chunk["token_count"],
+                    },
+                }
+            )
+
+    if not documents:
+        return 0
+
+    contents = [document["content"] for document in documents]
+
+    vectors = embed_texts(contents)
+
+    add_vectors(
+        documents,
+        vectors,
+    )
+
+    return len(documents)
