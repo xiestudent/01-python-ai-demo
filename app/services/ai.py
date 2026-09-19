@@ -51,12 +51,10 @@ def ask_deepseek(
     conversation_id: str,
     question: str,
     strict_rag: bool = False,
-) -> str:
-
-    api_key = os.getenv("DEEPSEEK_API_KEY")
+) -> tuple[str, list[dict]]:
 
     client = OpenAI(
-        api_key=api_key,
+        api_key=os.getenv("DEEPSEEK_API_KEY"),
         base_url="http://ai-token.anlanyun.com/v1",
     )
 
@@ -77,7 +75,7 @@ def ask_deepseek(
             answer,
         )
 
-        return answer
+        return answer, []
 
     response = client.chat.completions.create(
         model="deepseek-v4-flash",
@@ -88,7 +86,7 @@ def ask_deepseek(
 
     add_message(conversation_id, "assistant", answer)
 
-    return answer
+    return answer, sources
 
 
 def stream_deepseek(
@@ -119,7 +117,24 @@ def stream_deepseek(
             answer,
         )
 
-        yield answer
+        yield {
+            "event": "content",
+            "data": {
+                "content": answer,
+            },
+        }
+
+        yield {
+            "event": "sources",
+            "data": {
+                "sources": [],
+            },
+        }
+
+        yield {
+            "event": "done",
+            "data": {},
+        }
 
         return
 
@@ -139,6 +154,23 @@ def stream_deepseek(
 
         if content:
             full_answer += content
-            yield content
+            yield {
+                "event": "content",
+                "data": {
+                    "content": content,
+                },
+            }
 
     add_message(conversation_id, "assistant", full_answer)
+
+    yield {
+        "event": "sources",
+        "data": {
+            "sources": sources,
+        },
+    }
+
+    yield {
+        "event": "done",
+        "data": {},
+    }

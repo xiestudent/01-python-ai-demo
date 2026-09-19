@@ -10,6 +10,7 @@ from fastapi import UploadFile, File, HTTPException
 from app.services.document_service import extract_txt, extract_pdf_pages
 from app.services.knowledge_service import index_text, index_pages
 from pathlib import Path
+import json
 
 # @asynccontextmanager
 # async def lifespan(app: FastAPI):
@@ -30,6 +31,13 @@ app = FastAPI(
 )
 
 
+def encode_sse(
+    event: str,
+    data: dict,
+) -> str:
+    return f"event: {event}\n" f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
 @app.get("/")
 def index():
     return FileResponse("app/static/chat.html")
@@ -38,7 +46,7 @@ def index():
 @app.post("/chat")
 def chat(request: ChatRequest):
 
-    answer = ask_deepseek(
+    answer, sources = ask_deepseek(
         request.conversation_id,
         request.question,
     )
@@ -46,18 +54,33 @@ def chat(request: ChatRequest):
     return {
         "conversation_id": request.conversation_id,
         "answer": answer,
+        "sources": sources,
     }
 
 
 @app.post("/chat/stream")
-def chat_stream(request: ChatRequest):
+def chat_stream(
+    request: ChatRequest,
+):
 
-    return StreamingResponse(
-        stream_deepseek(
+    def event_stream():
+
+        for item in stream_deepseek(
             request.conversation_id,
             request.question,
-        ),
-        media_type="text/plain",
+        ):
+            yield encode_sse(
+                item["event"],
+                item["data"],
+            )
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
