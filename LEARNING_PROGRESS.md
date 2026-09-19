@@ -211,6 +211,125 @@ actual_top_k = min(top_k, _index.ntotal)
 
 减少无意义占位结果，同时保留 `if index < 0: continue` 作为防御性保护
 
+
+### RAG：真实文件上传与文档解析
+- 已实现 POST `/knowledge/upload`
+- 理解 `UploadFile / multipart/form-data`
+- 当前支持：
+  - UTF-8 TXT
+  - PDF
+- TXT 入库流程：
+
+```text
+UploadFile
+→ bytes
+→ UTF-8 text
+→ Chunk
+→ Metadata
+→ Embedding
+→ FAISS
+```
+
+- PDF 使用 `PyMuPDF` 按页提取文本
+- 新增 `index_pages()`，PDF 入库流程：
+
+```text
+PDF
+→ Page
+→ Chunk
+→ Metadata(source/page/chunk_id/token_count)
+→ Embedding
+→ FAISS
+```
+
+- 已使用 4 页测试 PDF 验证：
+  - PDF 文本解析正常
+  - 入库 Chunk 数量：4
+  - “Strict RAG 在没有可靠资料时会怎样？”正确命中第 4 页
+  - Metadata 可正确返回 `source / page / chunk_id / token_count`
+- 已通过 Swagger 验证 TXT / PDF 上传后可直接参与网页 RAG 问答
+
+### RAG：Structured Source Attribution
+- 理解“Metadata 已进入 Vector Store”不等于“LLM 一定会输出来源”
+- 明确架构原则：
+  - Answer 属于生成式信息，由 LLM 负责
+  - Source / Page 属于确定性信息，由应用程序负责
+- 重构 Retrieval 数据流：
+  - `retrieve_relevant_chunks()` 只执行一次
+  - 同一份 Retrieval Results 同时生成 RAG Context 与 Sources
+- `build_rag_context(results)`：只负责把检索结果整理为 LLM Context
+- `build_sources(results)`：从 Metadata 中构造结构化来源
+- `build_ai_context()` 当前返回：
+  - `context`
+  - `rag_results`
+  - `sources`
+- 普通 `POST /chat` 已升级为返回：
+
+```json
+{
+  "conversation_id": "source-test-001",
+  "answer": "模型回答",
+  "sources": [
+    {
+      "source": "rag_pdf_parser_test.pdf",
+      "page": 3,
+      "chunk_id": 0
+    }
+  ]
+}
+```
+
+- 已验证：
+  - 知识库命中时：Answer + Sources
+  - Hybrid RAG 无知识库命中时：Answer + `[]`
+
+### Streaming：SSE 与结构化事件
+- `POST /chat/stream` 已从纯 `text/plain` 升级为 `text/event-stream`
+- 理解 SSE 基本格式：
+
+```text
+event: content
+data: {"content":"..."}
+
+event: sources
+data: {"sources":[...]}
+
+event: done
+data: {}
+```
+
+- 服务端 Streaming 当前定义三类业务事件：
+  - `content`
+  - `sources`
+  - `done`
+- 使用 `encode_sse()` 将业务事件编码为 SSE
+- 已配置：
+  - `Cache-Control: no-cache`
+  - `X-Accel-Buffering: no`
+- 前端仍使用 `fetch + ReadableStream` 处理 POST SSE
+- 理解原生 `EventSource` 更偏向 GET 场景，不适合当前带 JSON body 的 POST Chat
+- 前端已实现 SSE buffer 解析，理解：
+  - 网络分片边界 != SSE 事件边界
+  - 必须等待 `\n\n` 才能确认完整事件
+- 已验证浏览器 Console 能正确收到：
+  - RAG 来源文件
+  - PDF 页码
+  - chunk_id
+
+### 前端：Citation UI
+- 前端已新增独立的来源显示区域
+- SSE `sources` 事件不再只打印 Console，而是渲染到当前 AI 回答下方
+- 展示格式：
+
+```text
+参考来源
+📄 rag_pdf_parser_test.pdf · 第 3 页
+```
+
+- 前端会按 `source + page` 去重，避免同一页多个 Chunk 重复展示
+- 当前 Citation 是由 Retrieval Metadata 确定性生成，不依赖 LLM 自己输出
+
+
 ## 当前理解
 
 - RAG 可以拆成两条主 Pipeline：
@@ -248,52 +367,59 @@ Question
 
 ## 当前阶段
 
-RAG 核心检索、精排、回答策略和最小入库 Pipeline 已经完成。
+RAG 的“上传 → 入库 → 检索 → 精排 → 回答 → 来源”主链路已经完成，并已支持结构化 Sources 与 SSE 流式传输。
 
 当前已完成：
 
 ```text
-Chunk
-→ Embedding
-→ Vector Store
-→ FAISS IndexFlatIP
-→ HNSW / ANN 实验
-→ RAG Service
-→ Streaming Web Chat
-→ Similarity Threshold 实验
-→ Reranker
-→ Rerank Threshold
-→ Hybrid / Strict RAG
-→ Metadata
-→ index_text() 文本入库 Pipeline
-→ FAISS 边界问题 Debug
-```
-
-## 下一步
-
-开始进入 **真实文件上传与文档解析**：
-
-```text
-POST /knowledge/upload
-→ FastAPI UploadFile
-→ document_service
-→ TXT / PDF / Word → Text
-→ index_text()
+TXT / PDF Upload
+→ Parse
 → Chunk
 → Metadata
 → Embedding
 → FAISS
-→ RAG Query
+→ Reranker
+→ Threshold
+→ RAG Context
+→ DeepSeek
+→ SSE Streaming
+→ Structured Sources
+→ Citation UI
 ```
 
-下一阶段学习目标：
-- 理解 `UploadFile` / `multipart/form-data`
-- 设计知识上传 API
-- 完成 TXT 文档上传与解析
-- 扩展 `document_service.py`
-- 再逐步支持 PDF / Word
-- 将 `source / filename / content_type` 等信息写入 Metadata
-- 验证“上传一份真实文档 → 提问 → RAG 回答 → 返回来源”的完整流程
+当前最明显的下一处缺口是：**Citation 只存在于本次 SSE 响应中，还没有和聊天消息一起持久化。**
+
+目前 Redis 中 assistant 消息仍主要是：
+
+```python
+{
+    "role": "assistant",
+    "content": "..."
+}
+```
+
+因此页面刷新后可以恢复回答正文，但无法恢复该回答对应的来源信息。
+
+## 下一步
+
+进入 **Conversation Message 数据模型升级 / Citation 持久化**：
+
+```text
+以前：
+role + content
+
+下一步：
+role + content + sources
+```
+
+下一阶段重点：
+- 设计统一 Message 数据结构
+- 让 `add_message()` 支持可选 Sources
+- Streaming 回答结束时把 Answer + Sources 一起保存到 Redis
+- `GET /conversations/{conversation_id}/messages` 返回 Sources
+- `loadHistory()` 刷新页面时重新渲染 Citation
+- 兼容 Redis 中已有的旧消息数据
+- 再考虑是否把消息模型正式抽成 Pydantic / TypedDict / dataclass
 
 ## 后续路线
 
