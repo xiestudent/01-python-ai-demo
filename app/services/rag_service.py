@@ -42,29 +42,28 @@ def retrieve_relevant_chunks(
 
 
 def build_rag_context(
-    question: str,
-    retrieve_top_k: int = 10,
-    final_top_k: int = 3,
-    min_rerank_score: float = 0.1,
+    results: list[dict],
 ) -> str | None:
-
-    results = retrieve_relevant_chunks(
-        question,
-        retrieve_top_k=retrieve_top_k,
-        final_top_k=final_top_k,
-        min_rerank_score=min_rerank_score,
-    )
 
     if not results:
         return None
 
     context_parts = []
 
-    for i, result in enumerate(results, start=1):
+    for i, result in enumerate(
+        results,
+        start=1,
+    ):
+        metadata = result.get(
+            "metadata",
+            {},
+        )
 
-        metadata = result.get("metadata", {})
+        source = metadata.get(
+            "source",
+            "未知来源",
+        )
 
-        source = metadata.get("source", "未知来源")
         page = metadata.get("page")
 
         source_text = f"来源：{source}"
@@ -74,8 +73,6 @@ def build_rag_context(
 
         context_parts.append(f"""[资料 {i}]
 {source_text}
-Embedding 相似度：{result["similarity"]:.4f}
-Rerank Score：{result["rerank_score"]:.4f}
 内容：
 {result["content"]}""")
 
@@ -88,3 +85,26 @@ Rerank Score：{result["rerank_score"]:.4f}
 请优先根据这些资料回答用户问题。
 如果资料不足以回答，请明确说明资料不足，不要编造知识库中不存在的信息。
 """
+
+
+def build_sources(
+    results: list[dict],
+) -> list[dict]:
+
+    sources = []
+
+    for result in results:
+        metadata = result.get(
+            "metadata",
+            {},
+        )
+
+        sources.append(
+            {
+                "source": metadata.get("source"),
+                "page": metadata.get("page"),
+                "chunk_id": metadata.get("chunk_id"),
+            }
+        )
+
+    return sources

@@ -5,7 +5,11 @@ from dotenv import load_dotenv
 from openai import OpenAI
 from app.services.context_service import build_context
 from app.services.memory import add_message
-from app.services.rag_service import build_rag_context
+from app.services.rag_service import (
+    build_rag_context,
+    retrieve_relevant_chunks,
+    build_sources,
+)
 
 load_dotenv()
 
@@ -17,12 +21,15 @@ def build_ai_context(
     # 原有聊天上下文
     context = build_context(conversation_id)
 
-    # RAG 检索上下文
-    rag_context = build_rag_context(
+    rag_results = retrieve_relevant_chunks(
         question,
         retrieve_top_k=4,
         final_top_k=3,
     )
+
+    rag_context = build_rag_context(rag_results)
+
+    sources = build_sources(rag_results)
 
     if rag_context:
         context.insert(
@@ -33,7 +40,11 @@ def build_ai_context(
             },
         )
 
-    return context, rag_context
+    return (
+        context,
+        rag_results,
+        sources,
+    )
 
 
 def ask_deepseek(
@@ -51,12 +62,12 @@ def ask_deepseek(
 
     add_message(conversation_id, "user", question)
 
-    context, rag_context = build_ai_context(
+    context, rag_results, sources = build_ai_context(
         conversation_id,
         question,
     )
 
-    if strict_rag and not rag_context:
+    if strict_rag and not rag_results:
 
         answer = "当前知识库中没有足够资料回答该问题。"
 
@@ -93,12 +104,12 @@ def stream_deepseek(
 
     add_message(conversation_id, "user", question)
 
-    context, rag_context = build_ai_context(
+    context, rag_results, sources = build_ai_context(
         conversation_id,
         question,
     )
 
-    if strict_rag and not rag_context:
+    if strict_rag and not rag_results:
 
         answer = "当前知识库中没有足够资料回答该问题。"
 
