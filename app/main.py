@@ -12,6 +12,9 @@ from app.services.knowledge_service import index_text, index_pages
 from pathlib import Path
 import json
 from app.services.faiss_vector_store import load_vector_store
+from uuid import uuid4
+from app.services.document_registry_service import save_uploaded_file, add_document
+from datetime import datetime, timezone
 
 
 @asynccontextmanager
@@ -114,6 +117,13 @@ async def upload_knowledge(
         )
 
     content = await file.read()
+    document_id = str(uuid4())
+
+    storage_path = save_uploaded_file(
+        document_id=document_id,
+        suffix=suffix,
+        content=content,
+    )
 
     try:
         if suffix == ".txt":
@@ -130,6 +140,7 @@ async def upload_knowledge(
             chunk_count = index_pages(
                 pages=pages,
                 source=file.filename,
+                document_id=document_id,
             )
 
     except ValueError as e:
@@ -137,6 +148,18 @@ async def upload_knowledge(
             status_code=400,
             detail=str(e),
         )
+
+    document = {
+        "document_id": document_id,
+        "filename": file.filename,
+        "file_type": suffix.removeprefix("."),
+        "storage_path": storage_path,
+        "chunk_count": chunk_count,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": "indexed",
+    }
+
+    add_document(document)
 
     return {
         "filename": file.filename,

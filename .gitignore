@@ -22,3 +22,4 @@ dist/
 *.egg-info/
 
 data/vector_store/
+data/uploads/

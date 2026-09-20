@@ -45,6 +45,7 @@ def index_text(
 def index_pages(
     pages: list[dict],
     source: str,
+    document_id: str,
 ) -> int:
     documents = []
 
@@ -59,6 +60,7 @@ def index_pages(
                 {
                     "content": chunk["content"],
                     "metadata": {
+                        "document_id": document_id,
                         "source": source,
                         "page": page_number,
                         "chunk_id": chunk["chunk_id"],
