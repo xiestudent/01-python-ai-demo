@@ -13,7 +13,11 @@ from pathlib import Path
 import json
 from app.services.faiss_vector_store import load_vector_store
 from uuid import uuid4
-from app.services.document_registry_service import save_uploaded_file, add_document
+from app.services.document_registry_service import (
+    save_uploaded_file,
+    add_document,
+    load_documents,
+)
 from datetime import datetime, timezone
 
 
@@ -132,6 +136,7 @@ async def upload_knowledge(
             chunk_count = index_text(
                 text=text,
                 source=file.filename,
+                document_id=document_id,
             )
 
         elif suffix == ".pdf":
@@ -166,3 +171,8 @@ async def upload_knowledge(
         "content_type": file.content_type,
         "chunk_count": chunk_count,
     }
+
+
+@app.get("/knowledge/documents")
+def list_knowledge_documents():
+    return {"documents": load_documents()}

@@ -8,6 +8,7 @@ chunk_service = ChunkService()
 def index_text(
     text: str,
     source: str,
+    document_id: str,
 ) -> int:
     """把一段完整文本切分、向量化并写入 FAISS。"""
 
@@ -27,6 +28,7 @@ def index_text(
             {
                 "content": chunk["content"],
                 "metadata": {
+                    "document_id": document_id,
                     "source": source,
                     "chunk_id": chunk["chunk_id"],
                     "token_count": chunk["token_count"],
