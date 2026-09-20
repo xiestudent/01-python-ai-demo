@@ -146,3 +146,49 @@ def clear_vectors() -> None:
 
     _index = None
     _documents.clear()
+
+
+def replace_vectors(
+    documents: list[dict],
+    vectors: list[list[float]],
+) -> None:
+    global _index
+    global _documents
+
+    if len(documents) != len(vectors):
+        raise ValueError("documents 和 vectors 数量必须一致")
+
+    # 所有 Document 都被删除
+    if not documents:
+        _index = None
+        _documents = []
+
+        if INDEX_PATH.exists():
+            INDEX_PATH.unlink()
+
+        DOCUMENTS_PATH.write_text(
+            "[]",
+            encoding="utf-8",
+        )
+
+        return
+
+    vectors_np = np.asarray(
+        vectors,
+        dtype="float32",
+    )
+
+    dimension = vectors_np.shape[1]
+
+    new_index = faiss.IndexFlatIP(dimension)
+
+    new_index.add(vectors_np)
+
+    _index = new_index
+    _documents = documents
+
+    save_vector_store()
+
+
+def get_all_documents() -> list[dict]:
+    return _documents.copy()

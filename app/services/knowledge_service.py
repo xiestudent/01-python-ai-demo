@@ -1,6 +1,10 @@
 from app.services.chunk_service import ChunkService
 from app.services.embedding_service import embed_texts
 from app.services.faiss_vector_store import add_vectors
+from app.services.faiss_vector_store import (
+    get_all_documents,
+    replace_vectors,
+)
 
 chunk_service = ChunkService()
 
@@ -84,3 +88,33 @@ def index_pages(
     )
 
     return len(documents)
+
+
+def rebuild_index_excluding_document(
+    document_id: str,
+) -> int:
+
+    documents = get_all_documents()
+
+    remaining_documents = [
+        document
+        for document in documents
+        if document.get("metadata", {}).get("document_id") != document_id
+    ]
+
+    removed_count = len(documents) - len(remaining_documents)
+
+    if not remaining_documents:
+        replace_vectors([], [])
+        return removed_count
+
+    contents = [document["content"] for document in remaining_documents]
+
+    vectors = embed_texts(contents)
+
+    replace_vectors(
+        remaining_documents,
+        vectors,
+    )
+
+    return removed_count

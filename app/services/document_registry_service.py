@@ -57,3 +57,39 @@ def add_document(document: dict) -> None:
     documents.append(document)
 
     save_documents(documents)
+
+
+def get_document(
+    document_id: str,
+) -> dict | None:
+
+    documents = load_documents()
+
+    for document in documents:
+        if document["document_id"] == document_id:
+            return document
+
+    return None
+
+
+def remove_document(
+    document_id: str,
+) -> None:
+
+    documents = load_documents()
+
+    remaining_documents = [
+        document for document in documents if document["document_id"] != document_id
+    ]
+
+    save_documents(remaining_documents)
+
+
+def delete_uploaded_file(
+    storage_path: str,
+) -> None:
+
+    path = Path(storage_path)
+
+    if path.exists():
+        path.unlink()

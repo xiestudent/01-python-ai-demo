@@ -8,7 +8,11 @@ from app.services.memory import get_history
 from contextlib import asynccontextmanager
 from fastapi import UploadFile, File, HTTPException
 from app.services.document_service import extract_txt, extract_pdf_pages
-from app.services.knowledge_service import index_text, index_pages
+from app.services.knowledge_service import (
+    index_text,
+    index_pages,
+    rebuild_index_excluding_document,
+)
 from pathlib import Path
 import json
 from app.services.faiss_vector_store import load_vector_store
@@ -19,6 +23,11 @@ from app.services.document_registry_service import (
     load_documents,
 )
 from datetime import datetime, timezone
+from app.services.document_registry_service import (
+    get_document,
+    remove_document,
+    delete_uploaded_file,
+)
 
 
 @asynccontextmanager
@@ -176,3 +185,29 @@ async def upload_knowledge(
 @app.get("/knowledge/documents")
 def list_knowledge_documents():
     return {"documents": load_documents()}
+
+
+@app.delete("/knowledge/documents/{document_id}")
+def delete_knowledge_document(
+    document_id: str,
+):
+    document = get_document(document_id)
+
+    if not document:
+        raise HTTPException(
+            status_code=404,
+            detail="Document 不存在",
+        )
+
+    removed_chunk_count = rebuild_index_excluding_document(document_id)
+
+    delete_uploaded_file(document["storage_path"])
+
+    remove_document(document_id)
+
+    return {
+        "document_id": document_id,
+        "filename": document["filename"],
+        "removed_chunk_count": removed_chunk_count,
+        "status": "deleted",
+    }
