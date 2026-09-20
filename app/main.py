@@ -11,23 +11,25 @@ from app.services.document_service import extract_txt, extract_pdf_pages
 from app.services.knowledge_service import index_text, index_pages
 from pathlib import Path
 import json
+from app.services.faiss_vector_store import load_vector_store
 
-# @asynccontextmanager
-# async def lifespan(app: FastAPI):
 
-#     print("正在初始化知识库...")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
 
-#     init_demo_knowledge()
+    print("正在初始化知识库...")
 
-#     print("知识库初始化完成")
+    load_vector_store()
 
-#     yield
+    print("知识库初始化完成")
 
-#     print("应用正在关闭")
+    yield
+
+    print("应用正在关闭")
 
 
 app = FastAPI(
-    # lifespan=lifespan,
+    lifespan=lifespan,
 )
 
 

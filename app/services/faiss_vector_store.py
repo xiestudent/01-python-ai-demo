@@ -1,12 +1,59 @@
 import faiss
 import numpy as np
+import json
+from pathlib import Path
 
+VECTOR_STORE_DIR = Path("data/vector_store")
+INDEX_PATH = VECTOR_STORE_DIR / "faiss.index"
+DOCUMENTS_PATH = VECTOR_STORE_DIR / "documents.json"
 # FAISS 索引
 _index = None
 
 # FAISS 本身只负责向量检索
 # 文本内容我们暂时自己保存
 _documents: list[dict] = []
+
+
+def save_vector_store() -> None:
+    if _index is None:
+        return
+
+    VECTOR_STORE_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    faiss.write_index(
+        _index,
+        str(INDEX_PATH),
+    )
+
+    DOCUMENTS_PATH.write_text(
+        json.dumps(
+            _documents,
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
+def load_vector_store() -> None:
+    global _index
+    global _documents
+
+    if not INDEX_PATH.exists():
+        return
+
+    if not DOCUMENTS_PATH.exists():
+        return
+
+    _index = faiss.read_index(str(INDEX_PATH))
+
+    _documents = json.loads(DOCUMENTS_PATH.read_text(encoding="utf-8"))
+
+    if _index.ntotal != len(_documents):
+        raise RuntimeError("FAISS 索引数量与 documents 数量不一致")
 
 
 def add_vectors(
@@ -41,6 +88,8 @@ def add_vectors(
 
     # 保存对应文本
     _documents.extend(documents)
+
+    save_vector_store()
 
 
 def search_vectors(
