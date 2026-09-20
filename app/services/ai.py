@@ -73,6 +73,7 @@ def ask_deepseek(
             conversation_id,
             "assistant",
             answer,
+            sources=[],
         )
 
         return answer, []
@@ -84,7 +85,12 @@ def ask_deepseek(
 
     answer = response.choices[0].message.content
 
-    add_message(conversation_id, "assistant", answer)
+    add_message(
+        conversation_id,
+        "assistant",
+        answer,
+        sources=sources,
+    )
 
     return answer, sources
 
@@ -115,6 +121,7 @@ def stream_deepseek(
             conversation_id,
             "assistant",
             answer,
+            sources=[],
         )
 
         yield {
@@ -161,14 +168,19 @@ def stream_deepseek(
                 },
             }
 
-    add_message(conversation_id, "assistant", full_answer)
-
     yield {
         "event": "sources",
         "data": {
             "sources": sources,
         },
     }
+
+    add_message(
+        conversation_id,
+        "assistant",
+        full_answer,
+        sources=sources,
+    )
 
     yield {
         "event": "done",

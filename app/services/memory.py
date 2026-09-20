@@ -25,17 +25,25 @@ def get_messages(conversation_id: str):
     return json.loads(data)
 
 
-def add_message(conversation_id: str, role: str, content: str):
+def add_message(
+    conversation_id: str,
+    role: str,
+    content: str,
+    sources: list[dict] | None = None,
+):
     key = f"conversation:{conversation_id}"
 
     messages = get_messages(conversation_id)
 
-    messages.append(
-        {
-            "role": role,
-            "content": content,
-        }
-    )
+    message = {
+        "role": role,
+        "content": content,
+    }
+
+    if sources is not None:
+        message["sources"] = sources
+
+    messages.append(message)
 
     redis_client.set(
         key,

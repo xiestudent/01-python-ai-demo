@@ -45,6 +45,12 @@ def build_context(conversation_id: str):
     # 加入尚未被摘要的最近消息
     recent_messages = messages[summarized_count:]
 
-    context.extend(recent_messages)
+    for message in recent_messages:
+        context.append(
+            {
+                "role": message["role"],
+                "content": message["content"],
+            }
+        )
 
     return context

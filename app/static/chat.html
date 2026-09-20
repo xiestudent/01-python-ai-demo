@@ -171,10 +171,19 @@
             messages.innerHTML = "";
 
             for (const message of data.messages) {
-                renderMessage(
+                const {
+                    sourcesBox
+                } = renderMessage(
                     message.role,
                     message.content
                 );
+
+                if (message.role === "assistant") {
+                    renderSources(
+                        sourcesBox,
+                        message.sources || []
+                    );
+                }
             }
         }
 
