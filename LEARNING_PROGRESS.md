@@ -330,6 +330,67 @@ data: {}
 - 当前 Citation 是由 Retrieval Metadata 确定性生成，不依赖 LLM 自己输出
 
 
+### Conversation Message / Citation 持久化
+- `add_message()` 已支持可选 `sources`
+- Assistant 消息可持久化为：
+
+```python
+{
+    "role": "assistant",
+    "content": "...",
+    "sources": [
+        {
+            "source": "rag_pdf_parser_test.pdf",
+            "page": 3,
+            "chunk_id": 0
+        }
+    ]
+}
+```
+
+- Redis 中 Answer 与 Sources 已作为同一条 Conversation Message 保存
+- 页面刷新后 `loadHistory()` 可恢复 Answer + Citation
+- 兼容旧消息：旧数据没有 `sources` 时按空列表处理
+- 理解应用自己的 Conversation Message 与发给 LLM 的 Provider Message 不是同一个数据模型
+- `build_context()` 只向 LLM 提取标准的 `role + content`，避免把 `sources` 等业务字段直接传给模型接口
+
+### RAG：FAISS / Knowledge Base 持久化
+- 已实现 `save_vector_store()` / `load_vector_store()`
+- 当前持久化文件：
+  - `data/vector_store/faiss.index`
+  - `data/vector_store/documents.json`
+- `faiss.write_index()`：把内存 FAISS Index 写入磁盘
+- `faiss.read_index()`：应用启动时恢复 FAISS Index
+- Documents / Metadata 同步写入 JSON
+- `add_vectors()` 完成向量和 Document 写入后自动持久化
+- FastAPI `lifespan` 启动时自动加载知识库
+- 增加一致性保护：
+
+```python
+if _index.ntotal != len(_documents):
+    raise RuntimeError("FAISS 索引数量与 documents 数量不一致")
+```
+
+- 已验证：上传 PDF → 正常检索 → 停止 FastAPI → 重启 → 不重新上传 PDF，仍可正常检索并返回 Citation
+- 进一步理解 FAISS Index 与 `_documents` 必须保持严格的下标一一对应关系
+
+### RAG：Retrieval Debug / Threshold 误杀案例
+- 测试问题：`什么是精排？`
+- 正确资料位于 `rag_pdf_parser_test.pdf` 第 3 页
+- Debug 验证：
+  - FAISS 已成功召回正确 Chunk
+  - similarity 约 `0.415`
+  - Reranker 仍将正确 Chunk 排在第一
+  - rerank score 约 `0.061`
+  - 当前 `min_rerank_score=0.1`，因此被 Threshold 过滤
+  - 最终 `sources=[]`
+- 理解：
+  - Reranker 排第一不代表一定通过绝对阈值
+  - 固定 Threshold 会存在误杀，需要通过测试集校准
+  - 模型最终回答正确，不代表 RAG 一定检索成功；答案也可能来自 Conversation Context 或模型自身知识
+- 当前阶段不继续手工微调 0.1 / 0.05 等参数，作为 Retrieval Evaluation 技术债保留
+- Chunk 粒度较宽可能稀释局部主题，也是后续可优化方向
+
 ## 当前理解
 
 - RAG 可以拆成两条主 Pipeline：
@@ -342,6 +403,7 @@ Document
 → Metadata
 → Embedding
 → Vector Store
+→ Persistence
 
 【Retrieval + Generation Pipeline】
 Question
@@ -354,22 +416,30 @@ Question
 → Conversation Context
 → LLM
 → Answer
+→ Structured Sources
 ```
 
 - Chunk 与 Query 必须使用同一个 Embedding 模型
 - Embedding 用于语义向量化，不负责切文本或回答问题
 - `IndexFlatIP` 是精确搜索；HNSW 是 ANN 图搜索
 - FAISS 负责候选召回，Reranker 负责候选精排
-- similarity 更适合做 Recall 排序，不适合作为绝对“相关 / 不相关”判断
-- Reranker 更适合做 Precision，但仍需结合阈值与测试集校准
-- Metadata 是知识库管理和来源追踪的基础
-- LLM 外部的检索、记忆、策略、Metadata、过滤与控制逻辑，是 AI 应用架构的重要组成部分
+- similarity 更适合 Recall 排序，不适合作为绝对“相关 / 不相关”判断
+- Reranker 更适合 Precision，但仍需要结合测试集校准阈值
+- Metadata 是知识库管理、来源追踪、过滤、删除和重建的基础
+- FAISS Index 只保存向量索引，业务 Document / Metadata 仍需要独立存储
+- 应用数据模型与 LLM Provider 数据模型应分离
+- 当前 AI 回答可能同时受到三类信息影响：
+  - RAG Knowledge
+  - Conversation Memory
+  - Model Knowledge
+- 因此调试 RAG 时不能只看“回答是否正确”，必须观察 Retrieval Results、similarity、rerank score 与 Sources
+- LLM 外部的检索、记忆、策略、Metadata、持久化、过滤与控制逻辑，是 AI 应用架构的重要组成部分
 
 ## 当前阶段
 
-RAG 的“上传 → 入库 → 检索 → 精排 → 回答 → 来源”主链路已经完成，并已支持结构化 Sources 与 SSE 流式传输。
+`01-python-ai-demo` 已进入 **收尾阶段**。
 
-当前已完成：
+目前核心链路已经完整跑通：
 
 ```text
 TXT / PDF Upload
@@ -378,62 +448,191 @@ TXT / PDF Upload
 → Metadata
 → Embedding
 → FAISS
+→ Vector Store Persistence
+→ FastAPI Restart Recovery
+→ FAISS Recall
 → Reranker
 → Threshold
 → RAG Context
+→ Conversation Context
 → DeepSeek
 → SSE Streaming
 → Structured Sources
 → Citation UI
+→ Redis Message Persistence
+→ Refresh Recovery
 ```
 
-当前最明显的下一处缺口是：**Citation 只存在于本次 SSE 响应中，还没有和聊天消息一起持久化。**
+项目已经完成了第一阶段最重要的学习目标：从最基础的 Python 调用 LLM，逐步搭建出一个具备 Chat、Memory、RAG、Streaming、Citation 和持久化能力的完整 AI 应用骨架。
 
-目前 Redis 中 assistant 消息仍主要是：
+接下来不再无限扩展高级 RAG 细节。中文 Chunk、复杂 Hybrid Search、Query Rewrite、GraphRAG、复杂 Threshold 调参、HNSW / IVF 深挖等先作为技术债，后续在真实需求或专项学习中处理。
 
-```python
-{
-    "role": "assistant",
-    "content": "..."
-}
-```
+## 01-python-ai-demo 收尾计划
 
-因此页面刷新后可以恢复回答正文，但无法恢复该回答对应的来源信息。
+### 1. Knowledge Base Management / Document 实体
 
-## 下一步
+目标：让知识库从“只有 Chunk + Vector”升级为真正具有 Document 生命周期。
 
-进入 **Conversation Message 数据模型升级 / Citation 持久化**：
+重点：
+- 保存原始 TXT / PDF 文件
+- 为文档生成 `document_id`
+- 建立简单 Document Registry
+- 记录：
+  - document_id
+  - filename
+  - file_type
+  - chunk_count
+  - created_at
+  - status
+- 提供文档列表
+- 能按 document_id 删除文档
+- 理解 FAISS 不适合直接删除任意向量时，如何通过“删除 Document → 重新构建 Index”解决
+- 为后续 Citation 点击原始文件、文档更新和版本管理建立基础
+
+建议第一版保持简单：
 
 ```text
-以前：
-role + content
+data/
+├── uploads/
+│   └── 原始 PDF / TXT
+└── vector_store/
+    ├── faiss.index
+    ├── documents.json
+    └── document_registry.json
+```
 
-下一步：
-role + content + sources
+### 2. Retrieval Evaluation Lite
+
+目标：从“人工试几个问题”升级为最基本的可重复评测。
+
+准备约 10～20 个测试问题，每条至少记录：
+
+```text
+question
+expected_source
+expected_page / expected_chunk
+retrieved_top_k
+top1_similarity
+top1_rerank_score
+hit / miss
+```
+
+重点理解：
+- Hit@K / Recall@K
+- 正确资料是否进入粗召回
+- 正确资料是否被 Reranker 排到前面
+- Threshold 是否造成误杀
+- 将“什么是精排？”的 0.061 Threshold 误杀案例加入测试集
+
+当前阶段只做轻量 Evaluation，不追求复杂 Benchmark。
+
+### 3. Docker 化与项目毕业
+
+目标：让项目可以通过标准化方式启动。
+
+重点：
+- FastAPI Dockerfile
+- Redis
+- Docker Compose
+- `.env` 配置
+- `data/` Volume 持久化
+- 验证容器重启后：
+  - Redis 会话仍存在
+  - FAISS Knowledge Base 仍存在
+  - PDF / TXT 原始资料仍存在
+  - Chat / RAG / Citation 正常工作
+
+完成这一步后，`01-python-ai-demo` 正式结束第一阶段学习。
+
+## 01 项目毕业标准
+
+满足以下条件即可停止继续堆功能：
+
+- 能独立解释完整 RAG Ingestion / Retrieval Pipeline
+- 能上传 TXT / PDF 并完成知识入库
+- 能理解 Chunk / Embedding / Vector Search / Reranker 各自职责
+- 能完成 RAG 问答与来源追踪
+- 能通过 Debug 定位 Retrieval Pipeline 的问题
+- 会话和 Citation 可以持久化
+- FAISS Index 与 Metadata 可以持久化和恢复
+- 具备最基础的 Document 生命周期管理
+- 有一套小型 Retrieval Evaluation 数据集
+- 项目可以通过 Docker Compose 启动
+
+## 第一阶段之后：02-python-ai-agent
+
+`01-python-ai-demo` 收尾后，不继续把它扩成大型 RAG 产品，直接开始第二个项目：
+
+```text
+02-python-ai-agent
+```
+
+核心学习问题从：
+
+```text
+LLM 如何获得外部知识？
+```
+
+切换为：
+
+```text
+LLM 如何使用外部能力？
 ```
 
 下一阶段重点：
-- 设计统一 Message 数据结构
-- 让 `add_message()` 支持可选 Sources
-- Streaming 回答结束时把 Answer + Sources 一起保存到 Redis
-- `GET /conversations/{conversation_id}/messages` 返回 Sources
-- `loadHistory()` 刷新页面时重新渲染 Citation
-- 兼容 Redis 中已有的旧消息数据
-- 再考虑是否把消息模型正式抽成 Pydantic / TypedDict / dataclass
+- Structured Output
+- Function / Tool Calling
+- Tool Schema
+- Agent Loop
+- Tool Result
+- 状态管理
+- Tool Error / Retry
+- RAG Search 作为一个 Tool
+- HTTP API / Database / Redis 等外部能力作为 Tool
+- MCP 基础
 
-## 后续路线
+## 中长期路线
 
-- PDF / Word 文档解析
-- RAG API / 前端文件上传
-- Source Citation / 前端来源展示
-- FAISS 索引持久化
-- 文档删除 / 更新 / 重建索引
-- Retrieval Evaluation / 测试集
-- Metadata Filter
-- 真正的独立向量数据库（Milvus / pgvector / Chroma 等）
-- 中文 Chunk 边界优化
-- 更适合中文 / Markdown 的语义切分
-- Embedding 模型 tokenizer 精确匹配
-- token 阈值触发 Running Summary
-- HNSW / IVF 底层算法细节
-- Docker 化与部署
+```text
+Phase 1  AI Application / RAG
+         01-python-ai-demo
+         ← 当前收尾
+
+Phase 2  Agent
+         Tool Calling
+         Structured Output
+         Agent Loop
+         MCP
+
+Phase 3  AI Application Engineering
+         Evaluation
+         Tracing
+         Observability
+         Retry / Timeout / Fallback
+         Token / Cost
+
+Phase 4  Vector DB / Data Layer
+         pgvector
+         Milvus
+         Metadata Filter
+         Multi Knowledge Base
+
+Phase 5  AI Platform
+         Model Gateway
+         Model Router
+         API Key / Rate Limit
+         Prompt / Model Config
+         Knowledge Service
+         Agent Service
+
+Phase 6  AI Infra
+         vLLM / SGLang
+         GPU / CUDA 基础
+         KV Cache
+         Batch / Prefill / Decode
+         Kubernetes GPU
+         HAMI
+         Model Serving
+```
+
+学习策略：优先掌握“完整系统主干”，对于 Chunk 边界、Threshold 参数、ANN 参数、模型细节等先保留技术债；当后续真实项目遇到质量、性能或规模问题时，再专项深入。
