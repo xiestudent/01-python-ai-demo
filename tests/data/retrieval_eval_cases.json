@@ -1,0 +1,52 @@
+[
+    {
+        "question": "01-python-ai-demo 是什么项目？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 1
+    },
+    {
+        "question": "这个项目的主要目标是什么？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 1
+    },
+    {
+        "question": "文档入库的正确流程是什么？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 2
+    },
+    {
+        "question": "文档为什么不能先做 Embedding 再 Chunk？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 2
+    },
+    {
+        "question": "什么是粗召回？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 3
+    },
+    {
+        "question": "什么是精排？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 3
+    },
+    {
+        "question": "Recall First, Precision Second 是什么意思？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 3
+    },
+    {
+        "question": "Strict RAG 没有可靠资料时会怎样？",
+        "expected_source": "rag_pdf_parser_test.pdf",
+        "expected_page": 4
+    },
+    {
+        "question": "Spring Boot 怎么配置 MySQL？",
+        "expected_source": null,
+        "expected_page": null
+    },
+    {
+        "question": "法国的首都是哪里？",
+        "expected_source": null,
+        "expected_page": null
+    }
+]
