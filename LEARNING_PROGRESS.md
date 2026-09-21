@@ -437,9 +437,11 @@ Question
 
 ## 当前阶段
 
-`01-python-ai-demo` 已进入 **收尾阶段**。
+`01-python-ai-demo` 已于 2026-09 完成第一阶段学习目标，项目状态：**Completed**。
 
-目前核心链路已经完整跑通：
+从最初的 Python 调用 LLM，逐步完成了一个可运行、可持久化、可评测、可容器化发布的 RAG 应用骨架。
+
+完整主链路：
 
 ```text
 TXT / PDF Upload
@@ -449,7 +451,7 @@ TXT / PDF Upload
 → Embedding
 → FAISS
 → Vector Store Persistence
-→ FastAPI Restart Recovery
+→ Document Registry
 → FAISS Recall
 → Reranker
 → Threshold
@@ -463,146 +465,138 @@ TXT / PDF Upload
 → Refresh Recovery
 ```
 
-项目已经完成了第一阶段最重要的学习目标：从最基础的 Python 调用 LLM，逐步搭建出一个具备 Chat、Memory、RAG、Streaming、Citation 和持久化能力的完整 AI 应用骨架。
+### Knowledge Base Management 已完成
 
-接下来不再无限扩展高级 RAG 细节。中文 Chunk、复杂 Hybrid Search、Query Rewrite、GraphRAG、复杂 Threshold 调参、HNSW / IVF 深挖等先作为技术债，后续在真实需求或专项学习中处理。
+已完成：
+- 原始 TXT / PDF 文件持久化
+- `document_id`
+- Document Registry
+- `GET /knowledge/documents`
+- 删除 Document
+- 删除原始文件
+- 按 `document_id` 过滤 Chunk
+- Rebuild FAISS Index
+- 重启后知识库恢复
+- 理解 Document / Chunk / Vector 三层生命周期和一致性关系
 
-## 01-python-ai-demo 收尾计划
+### Retrieval Evaluation Lite 已完成
 
-### 1. Knowledge Base Management / Document 实体
+建立：
+- `tests/data/retrieval_eval_cases.json`
+- `tests/test_retrieval_evaluation.py`
 
-目标：让知识库从“只有 Chunk + Vector”升级为真正具有 Document 生命周期。
+首轮测试集：
+- Positive Cases：8
+- Negative Cases：2
 
-重点：
-- 保存原始 TXT / PDF 文件
-- 为文档生成 `document_id`
-- 建立简单 Document Registry
-- 记录：
-  - document_id
-  - filename
-  - file_type
-  - chunk_count
-  - created_at
-  - status
-- 提供文档列表
-- 能按 document_id 删除文档
-- 理解 FAISS 不适合直接删除任意向量时，如何通过“删除 Document → 重新构建 Index”解决
-- 为后续 Citation 点击原始文件、文档更新和版本管理建立基础
+首轮结果：
+- FAISS Hit@4：8/8 = 100%
+- Reranker Top1：8/8 = 100%
+- Final Hit：6/8 = 75%
+- Negative Reject：2/2 = 100%
 
-建议第一版保持简单：
+典型误杀：
+- “这个项目的主要目标是什么？”：正确资料 Rerank Top1，但 score 约 0.0872，被 0.1 Threshold 过滤
+- “什么是精排？”：正确资料 Rerank Top1，但 score 约 0.0611，被 0.1 Threshold 过滤
 
-```text
-data/
-├── uploads/
-│   └── 原始 PDF / TXT
-└── vector_store/
-    ├── faiss.index
-    ├── documents.json
-    └── document_registry.json
-```
+已理解：
+- “检索到了正确资料”和“最终通过 Threshold”是不同阶段
+- 固定 Threshold 会产生 False Negative
+- 不能通过“LLM 是否回答正确”判断 RAG 是否成功
+- Evaluation 应使用固定 Corpus + Dataset + Ground Truth，而不是凭感觉调参数
 
-### 2. Retrieval Evaluation Lite
+### Docker / CI-CD 已完成
 
-目标：从“人工试几个问题”升级为最基本的可重复评测。
+已新增：
+- `Dockerfile`
+- `.dockerignore`
+- GitHub Actions workflow
 
-准备约 10～20 个测试问题，每条至少记录：
+已实践：
+- GitHub Actions Runner 构建 Docker Image
+- 推送 Docker Hub
+- Docker Hub 使用 `latest` + Git commit SHA Tag
+- 接入阿里云 ACR
+- 理解 Docker Registry / Image / Container / Volume 的职责差异
+- 理解 GitHub Source → CI Runner → Image → Registry 的基本 CI/CD 链路
+- 理解 `.env` / Token 等敏感配置不应写入镜像
+- 理解国内服务器拉取 Docker Hub 镜像时可能需要国内 Registry / ACR 作为发布目标
 
-```text
-question
-expected_source
-expected_page / expected_chunk
-retrieved_top_k
-top1_similarity
-top1_rerank_score
-hit / miss
-```
+## 01 项目毕业结论
 
-重点理解：
-- Hit@K / Recall@K
-- 正确资料是否进入粗召回
-- 正确资料是否被 Reranker 排到前面
-- Threshold 是否造成误杀
-- 将“什么是精排？”的 0.061 Threshold 误杀案例加入测试集
+该项目不再继续堆叠高级 RAG 功能。
 
-当前阶段只做轻量 Evaluation，不追求复杂 Benchmark。
+暂缓的技术债：
+- 中文 Chunk / Semantic Chunk 优化
+- Threshold 校准与更完整 Retrieval Benchmark
+- Hybrid Search / BM25
+- Query Rewrite
+- GraphRAG
+- HNSW / IVF 深层参数优化
+- pgvector / Milvus
+- 完整可观测性与生产级权限体系
 
-### 3. Docker 化与项目毕业
+这些能力将在后续真实需求或专项阶段再深入。
 
-目标：让项目可以通过标准化方式启动。
+本阶段已经建立的核心能力：
+- Python AI 应用开发
+- FastAPI AI Backend
+- LLM API / Streaming
+- Redis Conversation Memory
+- RAG Ingestion / Retrieval
+- Embedding / FAISS / Reranker
+- Metadata / Citation
+- Knowledge Base CRUD
+- Retrieval Evaluation
+- Docker / GitHub Actions / Registry 发布
 
-重点：
-- FastAPI Dockerfile
-- Redis
-- Docker Compose
-- `.env` 配置
-- `data/` Volume 持久化
-- 验证容器重启后：
-  - Redis 会话仍存在
-  - FAISS Knowledge Base 仍存在
-  - PDF / TXT 原始资料仍存在
-  - Chat / RAG / Citation 正常工作
+## 下一阶段：02-python-ai-agent
 
-完成这一步后，`01-python-ai-demo` 正式结束第一阶段学习。
-
-## 01 项目毕业标准
-
-满足以下条件即可停止继续堆功能：
-
-- 能独立解释完整 RAG Ingestion / Retrieval Pipeline
-- 能上传 TXT / PDF 并完成知识入库
-- 能理解 Chunk / Embedding / Vector Search / Reranker 各自职责
-- 能完成 RAG 问答与来源追踪
-- 能通过 Debug 定位 Retrieval Pipeline 的问题
-- 会话和 Citation 可以持久化
-- FAISS Index 与 Metadata 可以持久化和恢复
-- 具备最基础的 Document 生命周期管理
-- 有一套小型 Retrieval Evaluation 数据集
-- 项目可以通过 Docker Compose 启动
-
-## 第一阶段之后：02-python-ai-agent
-
-`01-python-ai-demo` 收尾后，不继续把它扩成大型 RAG 产品，直接开始第二个项目：
-
-```text
-02-python-ai-agent
-```
-
-核心学习问题从：
+下一阶段核心问题从：
 
 ```text
 LLM 如何获得外部知识？
 ```
 
-切换为：
+升级为：
 
 ```text
-LLM 如何使用外部能力？
+LLM 如何判断何时使用外部能力，并正确调用外部能力？
 ```
 
-下一阶段重点：
-- Structured Output
-- Function / Tool Calling
-- Tool Schema
-- Agent Loop
-- Tool Result
-- 状态管理
-- Tool Error / Retry
-- RAG Search 作为一个 Tool
-- HTTP API / Database / Redis 等外部能力作为 Tool
-- MCP 基础
+计划新建：
+
+```text
+02-python-ai-agent
+```
+
+学习顺序：
+
+1. Structured Output
+2. Function / Tool Calling
+3. Tool Schema
+4. 手写 Agent Loop
+5. Tool Result 回传模型
+6. 多 Tool 选择
+7. Tool Error / Retry / Timeout
+8. 状态管理 / Memory
+9. RAG Search 作为 Tool
+10. HTTP API / Redis / Database Tool
+11. MCP 基础
+12. Agent Evaluation / Tracing 基础
+
+目标不是先依赖 LangChain / LangGraph，而是先用 OpenAI-compatible API 手写最小 Agent Loop，真正理解 Agent 的底层控制流。
 
 ## 中长期路线
 
 ```text
 Phase 1  AI Application / RAG
          01-python-ai-demo
-         ← 当前收尾
+         ✓ Completed
 
 Phase 2  Agent
-         Tool Calling
-         Structured Output
-         Agent Loop
-         MCP
+         02-python-ai-agent
+         ← Next
 
 Phase 3  AI Application Engineering
          Evaluation
@@ -635,4 +629,4 @@ Phase 6  AI Infra
          Model Serving
 ```
 
-学习策略：优先掌握“完整系统主干”，对于 Chunk 边界、Threshold 参数、ANN 参数、模型细节等先保留技术债；当后续真实项目遇到质量、性能或规模问题时，再专项深入。
+学习策略继续保持：优先掌握完整主干和系统结构，细节问题先记录技术债，在真实问题出现时专项深入。
